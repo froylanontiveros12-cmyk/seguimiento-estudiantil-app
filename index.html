@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Seguimiento Estudiantil</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 920px; margin: 28px auto; padding: 0 16px; background: #f1f5f9; color: #0f172a; }
+    .card { background: #fff; padding: 16px; border-radius: 8px; margin-bottom: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .kpi { background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+    input, button { padding: 8px 10px; border-radius: 5px; border: 1px solid #cbd5e1; font-size: 14px; }
+    button { cursor: pointer; background: #1d4ed8; color: #fff; border: none; font-weight: bold; }
+    button.ok { background: #15803d; padding: 6px 10px; }
+    button.add { background: #475569; padding: 6px 10px; }
+    button.del { background: #dc2626; padding: 6px 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 14px; }
+    .riesgo { color: #b91c1c; font-weight: bold; }
+    .estable { color: #15803d; font-weight: bold; }
+    .acciones { display: flex; gap: 6px; }
+  </style>
+</head>
+<body>
+  <h1>Seguimiento Estudiantil</h1>
+
+  <div class="card">
+    <h3>Resumen general</h3>
+    <div class="kpis" id="resumen-kpis"></div>
+  </div>
+
+  <div class="card">
+    <h3>Registrar materia</h3>
+    <div class="form-grid">
+      <input id="nombre" type="text" placeholder="Nombre de la materia" required />
+      <input id="calificacion" type="number" step="0.1" min="0" max="10" placeholder="Calificación (0-10)" required />
+      <input id="asistencia" type="number" min="0" max="100" placeholder="Asistencia (%)" required />
+      <input id="tareas_pendientes" type="number" min="0" placeholder="Tareas pendientes" required />
+      <button onclick="crearMateria()">Guardar</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Materias y pendientes</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Materia</th>
+          <th>Calif.</th>
+          <th>Asistencia</th>
+          <th>Tareas pend.</th>
+          <th>Estado</th>
+          <th>Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tabla-materias"></tbody>
+    </table>
+  </div>
+
+  <script>
+    function renderizar(data) {
+      const r = data.resumen;
+      document.getElementById("resumen-kpis").innerHTML = `
+        <div class="kpi"><strong>Promedio general:</strong><br>${r.promedio_general}</div>
+        <div class="kpi"><strong>Asistencia media:</strong><br>${r.asistencia_promedio}%</div>
+        <div class="kpi"><strong>Tareas pendientes:</strong><br>${r.total_tareas_pendientes}</div>
+      `;
+
+      const tbody = document.getElementById("tabla-materias");
+      tbody.innerHTML = "";
+      data.materias.forEach(m => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${m.nombre}</td>
+          <td>${m.calificacion}</td>
+          <td>${m.asistencia}%</td>
+          <td>${m.tareas_pendientes}</td>
+          <td class="${m.en_riesgo ? 'riesgo' : 'estable'}">${m.en_riesgo ? 'Atención' : 'Al corriente'}</td>
+          <td class="acciones">
+            <button class="ok" onclick="cambiarTarea(${m.id}, -1)">-1 Tarea</button>
+            <button class="add" onclick="cambiarTarea(${m.id}, 1)">+1 Tarea</button>
+            <button class="del" onclick="borrarMateria(${m.id})">Borrar</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function cargar() {
+      const res = await fetch("/api/estado");
+      renderizar(await res.json());
+    }
+
+    async function crearMateria() {
+      const payload = {
+        nombre: document.getElementById("nombre").value,
+        calificacion: document.getElementById("calificacion").value,
+        asistencia: document.getElementById("asistencia").value,
+        tareas_pendientes: document.getElementById("tareas_pendientes").value
+      };
+      if (!payload.nombre) return;
+
+      const res = await fetch("/api/materias", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      ["nombre", "calificacion", "asistencia", "tareas_pendientes"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      renderizar(await res.json());
+    }
+
+    async function cambiarTarea(id, delta) {
+      const res = await fetch(`/api/materias/${id}/tarea`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delta })
+      });
+      renderizar(await res.json());
+    }
+
+    async function borrarMateria(id) {
+      const res = await fetch(`/api/materias/${id}`, { method: "DELETE" });
+      renderizar(await res.json());
+    }
+
+    cargar();
+  </script>
+</body>
+</html>
